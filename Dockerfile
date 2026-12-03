@@ -28,7 +28,7 @@ RUN ./emsdk install latest
 RUN ./emsdk activate latest
 # We want to use static libs, and bzip2 is the only dependency or-tools doesn't build from source
 # Use one supplied by emscripten and build it here
-RUN source ./emsdk_env.sh && embuilder build bzip2
+RUN source ./emsdk_env.sh && embuilder build bzip2 --wasm64
 WORKDIR /wrkdir
 
 ################################################################################
@@ -42,6 +42,9 @@ RUN grep -rn "BUILD_SHARED_LIBS" CMakeLists.txt cmake/ && \
     find CMakeLists.txt cmake/ -type f -exec sed -i '/BUILD_SHARED_LIBS/s/ON/OFF/g' {} +
 # Patch this flag to avoid compilation error on OR-Tools v9.15
 RUN sed -i 's/ORTOOLS_TARGET_OS_SUPPORTS_THREADS 0/ORTOOLS_TARGET_OS_SUPPORTS_THREADS 1/' ortools/port/os.h
+# Patch OR-Tools to recognize the Emscripten wasm64 environment as 64-bit
+RUN grep -rn "defined(__aarch64__)" ortools/ && \
+    find ortools -type f -exec sed -i 's/defined(__aarch64__)/defined(__aarch64__) || defined(__wasm64__)/g' {} +
 RUN source ../emsdk/emsdk_env.sh && \
     emcmake cmake -S. -Bbuild \
     -DBUILD_DEPS:BOOL=ON \
@@ -53,8 +56,13 @@ RUN source ../emsdk/emsdk_env.sh && \
     -DUSE_COINOR:BOOL=OFF \
     -DUSE_HIGHS:BOOL=OFF \
     -DUSE_SCIP:BOOL=OFF \
-    -DCMAKE_C_FLAGS="-pthread" \
-    -DCMAKE_CXX_FLAGS="-pthread"
+    -DCMAKE_C_FLAGS="-pthread -m64" \
+    -DCMAKE_CXX_FLAGS="-pthread -m64" \
+# Need this so that the prebuilt bzip2 is found
+    -DBUILD_BZIP2=OFF \
+    -DBZIP2_INCLUDE_DIR=/wrkdir/emsdk/upstream/emscripten/cache/sysroot/include \
+    -DBZIP2_LIBRARIES=/wrkdir/emsdk/upstream/emscripten/cache/sysroot/lib/wasm64-emscripten/libbz2.a \
+    -DBZIP2_LIBRARY_RELEASE=/wrkdir/emsdk/upstream/emscripten/cache/sysroot/lib/wasm64-emscripten/libbz2.a
 RUN source ../emsdk/emsdk_env.sh && \
     cmake --build build --config Release --target install -j $(nproc)
 
@@ -64,9 +72,16 @@ FROM build-ortools AS bindings
 WORKDIR /wrkdir
 RUN source ./emsdk/emsdk_env.sh && \
     npm install -g typescript
+# Patch Emscripten's ts type generation to work with 64-bit build
+RUN sed -i 's/if settings.MEMORY64:/if False:/g' emsdk/upstream/emscripten/tools/link.py && \
+    sed -i "s/if '--enable-memory64' in metadata.features:/if False:/g" emsdk/upstream/emscripten/tools/link.py
 COPY . .
 RUN source ./emsdk/emsdk_env.sh && \
-    emcmake cmake -S . -B build
+    emcmake cmake -S . -B build \
+# Need to pass these again here
+    -DBZIP2_INCLUDE_DIR=/wrkdir/emsdk/upstream/emscripten/cache/sysroot/include \
+    -DBZIP2_LIBRARY_RELEASE=/wrkdir/emsdk/upstream/emscripten/cache/sysroot/lib/wasm64-emscripten/libbz2.a \
+    -DBZIP2_LIBRARIES=/wrkdir/emsdk/upstream/emscripten/cache/sysroot/lib/wasm64-emscripten/libbz2.a
 RUN source ./emsdk/emsdk_env.sh && \
     cmake --build build
 

@@ -135,9 +135,9 @@ interface EmbindModule {
   newLinearExprBoolVar(_0: BoolVar): LinearExpr;
   newLinearExprIntVar(_0: IntVar): LinearExpr;
   newLinearExprConstant(_0: bigint): LinearExpr;
-  getTotalMemory(): number;
-  getFreeMemory(): number;
-  getUsedMemory(): number;
+  getTotalMemory(): bigint;
+  getFreeMemory(): bigint;
+  getUsedMemory(): bigint;
 }
 
 export type MainModule = WasmModule & EmbindModule;
