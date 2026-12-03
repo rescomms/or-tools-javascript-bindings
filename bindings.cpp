@@ -142,7 +142,7 @@ Model* newIntermediateSolutionModel(const SolutionCallback& solutionCallback, co
 EM_JS(EM_VAL, createDeferred, (), {
     let resolve, reject;
     const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
-    return Emval.toHandle({ promise, resolve, reject });
+    return BigInt(Emval.toHandle({ promise, resolve, reject })); // BigInt for 64bit build
 });
 
 struct SolveSession {
